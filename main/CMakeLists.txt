@@ -10,6 +10,8 @@ idf_component_register(
          "../services/wifi_manager.cpp"
          "../services/mqtt_client_service.cpp"
          "../services/anomaly_detector.cpp"
+         "../services/sensor_task.cpp"
+         "../services/sensor_queue.cpp"
          "../app/state_machine.cpp"
          "../app/sensor.cpp"
          "../app/button.cpp"

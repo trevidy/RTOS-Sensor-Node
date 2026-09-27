@@ -195,7 +195,7 @@ static void on_exit(system_state_t state)
     switch (state)
     {
         case STATE_ACTIVE:
-            log_message(LOG_INFO, "Stopping active operations");
+            log_message(LOG_INFO, "Leaving ACTIVE state...");
             break;
         
         default:

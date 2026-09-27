@@ -15,6 +15,8 @@
 #include "wifi_manager.h"
 #include "mqtt_client_service.h"
 #include "button.h"
+#include "sensor_queue.h"
+#include "sensor_task.h"
 
 #include "esp_heap_caps.h" // head monitoring
 #include "esp_timer.h" // uptime tracking
@@ -41,36 +43,42 @@ void runtime_start()
     watchdog_init();
     event_queue_init();
     state_machine_init();
-    sensor_init(); 
+
+    sensor_init();
+    sensor_queue_init();
+
     button_init();
-    // wifi_manager_init("TELUS0605", "FK6xnrG7hkVh26nX");
-    wifi_manager_init("TELUS4602", "5vbp2qmtv8");
-    // wifi_manager_init("MontgoH12", "ctcsti#123");
+    wifi_manager_init("TELUS0605", "FK6xnrG7hkVh26nX");
+    //wifi_manager_init("TELUS4602", "5vbp2qmtv8");
+    //wifi_manager_init("MontgoH12", "ctcsti#123");
     mqtt_service_init("mqtt://broker.hivemq.com"); // public broker for testing
 
-    event_post({EVT_BOOT,0}); 
-    event_post({EVT_INIT_DONE,0}); // signal INIT complete
+    state_machine_handle_event({EVT_BOOT,0});
+    state_machine_handle_event({EVT_INIT_DONE,0});
+
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    sensor_task_start();
 
     event_t event;
 
     while (true)
     {
-        static int counter = 0;
-        counter++;
-        
-        if (counter >=100) // loop every 1 second 
-        {
-            counter = 0;
+        sensor_queue_msg_t msg;
+
+        // 10ms timeout: how long we wait for a sensor reading. either it shows
+        // up and we handle it immediately, or 10ms passes and we fall through to service 
+        // events/watchdog just like before.
+
+        if (xQueueReceive(sensor_queue, &msg, pdMS_TO_TICKS(10)) == pdTRUE){  
             printf("runtime_task running on core %d\n", xPortGetCoreID());
 
-            sensor_reading_t reading;
-            if (sensor_read(&reading))
-            {
-                printf("Temp: %.1fC Humidity: %.1f %% Pressure: %.1f hPa\n", reading.temperature, reading.humidity, reading.pressure);
+            if (msg.valid){
+                printf("Temp: %.1fC Humidity: %.1f %% Pressure: %.1f hPa\n", msg.reading.temperature, msg.reading.humidity, msg.reading.pressure);
                 event_post({EVT_SENSOR_READY,0});
 
                 const char *state_name = state_machine_get_state_name();
-                mqtt_publish_telemetry(&reading, state_name, state_machine_get_fault_count());
+                mqtt_publish_telemetry(&msg.reading, state_name, state_machine_get_fault_count());
             }
             else{
                 printf("Did not get sensor reading..\n.");
@@ -93,7 +101,5 @@ void runtime_start()
         {
             watchdog_kick(); //twdt for IDLE, INIT, ACTIVE, & BOOT. Not for FAULT & SAFE_MODE
         }
-
-        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }

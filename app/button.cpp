@@ -16,6 +16,9 @@
 // hold duration threshold for a long press
 #define LONG_PRESS_MS 600
 
+// configure as output.
+#define ISR_MARKER_GPIO GPIO_NUM_18
+
 // handle for the task the ISR will notify. Must exist before the interrupt is registered, or an early press will try to notify a null handle
 static TaskHandle_t button_task_handle = NULL;
 
@@ -23,6 +26,7 @@ static TaskHandle_t button_task_handle = NULL;
 // This does the minimum possibe: wake the task. 
 // The woken task should read the gpio_get_level() once running
 static void IRAM_ATTR button_isr_handler(void *arg){
+    gpio_set_level(ISR_MARKER_GPIO, 1);  // ISR entry marker
     BaseType_t higher_priority_task_woken = pdFALSE;
 
     // lightweight binary/counting signal
@@ -31,6 +35,7 @@ static void IRAM_ATTR button_isr_handler(void *arg){
     // if this notification just woke a higher-priority task than what was currently running,
     // do a context switch immediately instead of waiting for the next tick.
     portYIELD_FROM_ISR(higher_priority_task_woken);
+    gpio_set_level(ISR_MARKER_GPIO, 0);  // ISR exit marker
 }
 
 // dedicated task - spends almost all its time blocked until 
@@ -98,6 +103,17 @@ void button_init(){
     io_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
     io_conf.intr_type = GPIO_INTR_ANYEDGE;
     gpio_config(&io_conf);
+
+    // 2.5) configure latency checker 
+    gpio_config_t marker_conf = {};
+    marker_conf.pin_bit_mask = (1ULL << ISR_MARKER_GPIO);
+    marker_conf.mode = GPIO_MODE_OUTPUT;
+    marker_conf.pull_up_en = GPIO_PULLUP_DISABLE;
+    marker_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    marker_conf.intr_type = GPIO_INTR_DISABLE;
+
+    gpio_config(&marker_conf);
+    gpio_set_level(ISR_MARKER_GPIO, 0);
 
     // 3) install the shared GPIO ISR service
     esp_err_t err = gpio_install_isr_service(0);

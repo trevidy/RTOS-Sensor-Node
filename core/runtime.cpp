@@ -14,6 +14,7 @@
 #include "crash_log.h"
 #include "wifi_manager.h"
 #include "mqtt_client_service.h"
+#include "anomaly_detector.h"
 #include "button.h"
 #include "sensor_queue.h"
 #include "sensor_task.h"
@@ -47,6 +48,8 @@ void runtime_start()
     sensor_init();
     sensor_queue_init();
 
+    anomaly_detector_init();
+
     button_init();
     wifi_manager_init("TELUS0605", "FK6xnrG7hkVh26nX");
     //wifi_manager_init("TELUS4602", "5vbp2qmtv8");
@@ -62,6 +65,7 @@ void runtime_start()
 
     event_t event;
 
+    printf("main task stack free (min ever): %u bytes\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
     while (true)
     {
         sensor_queue_msg_t msg;
@@ -77,8 +81,19 @@ void runtime_start()
                 printf("Temp: %.1fC Humidity: %.1f %% Pressure: %.1f hPa\n", msg.reading.temperature, msg.reading.humidity, msg.reading.pressure);
                 event_post({EVT_SENSOR_READY,0});
 
+                anomaly_result_t anomaly = anomaly_detector_run(msg.reading.temperature,
+                                                                msg.reading.humidity,
+                                                                msg.reading.pressure);
+                printf("Reconstruction error: %.6f%s\n", anomaly.reconstruction_error,
+                       anomaly.is_anomaly ? " (ANOMALY)" : "");
+                if (anomaly.is_anomaly)
+                {
+                    event_post({EVT_ANOMALY_DETECTED, 0});
+                }
+
                 const char *state_name = state_machine_get_state_name();
                 mqtt_publish_telemetry(&msg.reading, state_name, state_machine_get_fault_count());
+                printf("main task stack free (min ever): %u bytes\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
             }
             else{
                 printf("Did not get sensor reading..\n.");

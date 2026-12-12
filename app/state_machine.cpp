@@ -84,6 +84,11 @@ void state_machine_handle_event(event_t event)
             {
                 transition_to(STATE_FAULT);
             }
+
+            else if (event.type == EVT_ANOMALY_DETECTED)
+            {
+                log_message(LOG_WARN, "Anomaly detected - elevated reconstruction error- current state: IDLE");
+            }
             
             else if(event.type == EVT_BUTTON_LONG_PRESS)
             {
@@ -106,7 +111,7 @@ void state_machine_handle_event(event_t event)
 
             else if (event.type == EVT_ANOMALY_DETECTED)
             {
-                log_message(LOG_WARN, "Anomaly detected - elevated reconstruction error");
+                log_message(LOG_WARN, "Anomaly detected - elevated reconstruction error - current state: ACTIVE");
             }
             
             else if(event.type == EVT_BUTTON_LONG_PRESS)
